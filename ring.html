@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Коробочка с кольцом</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 0 3px #4a8cff55)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+window.Telegram?.WebApp.ready(); window.Telegram?.WebApp.expand();
+const c = document.getElementById('c'), g = c.getContext('2d');
+const COLS = 108;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+const start = performance.now();
+
+function draw(now) {
+  const t = ((now - start)/1000 * 0.55) % 16;
+  const dpr = Math.min(devicePixelRatio, 2);
+  c.width = c.clientWidth*dpr; c.height = c.clientHeight*dpr;
+  const cw = c.width/COLS, ch = cw*1.35, rows = Math.ceil(c.height/ch);
+  const cells = new Map();
+  const noise = n => { const x = Math.sin(n*127.1)*43758.5453; return x - Math.floor(x); };
+  const fade = smooth(0, 1.2, t)*(1 - smooth(14.6, 15.8, t));
+  const lid = smooth(3, 5.5, t)*1.85, rise = smooth(6.2, 8.8, t), zoom = smooth(8.5, 11, t);
+  const boxLight = 1 - zoom;
+  const yaw = 0.55*Math.cos(t*0.45), cy0 = Math.cos(yaw), sy0 = Math.sin(yaw);
+  const ct = Math.cos(0.45), st = Math.sin(0.45);
+  const S = Math.min(COLS*0.27, rows*ch/cw*0.2)*(1 + 0.55*zoom);
+  const ringSize = 0.45 + 0.55*rise, ringY = -0.2 + 1.45*rise;
+  const focus = ringY*zoom + 0.35*(1 - zoom);
+  const project = (x, y, z) => {
+    const X = x*cy0 + z*sy0, Z = z*cy0 - x*sy0, Y = y - focus;
+    return [Math.round(COLS/2 + X*S), Math.round(rows*0.47 - (Y*ct - Z*st)*S*cw/ch), Y*st + Z*ct];
+  };
+  const point = (x, y, z, color, k, sym) => {
+    if (k*fade < 0.06) return;
+    const [col, row, depth] = project(x, y, z), key = row*1000 + col, old = cells.get(key);
+    if (!old || depth > old.depth)
+      cells.set(key, { col, row, depth, ch: sym, rgb: color.map(v => Math.round(Math.min(255, v*k*fade))).join(',') });
+  };
+  // грань: угол o, стороны a и b
+  const face = (o, a, b, color, light, move) => {
+    for (let i = 0; i <= 56; i++) for (let j = 0; j <= 56; j++) {
+      const u = i/56, v = j/56;
+      let p = [0, 1, 2].map(n => o[n] + a[n]*u + b[n]*v);
+      if (move) p = move(p);
+      const edge = i < 2 || i > 54 || j < 2 || j > 54;
+      point(p[0], p[1], p[2], color, (edge ? 1.45 : light)*boxLight, edge ? '#' : '=-:'[(i >> 1) % 3]);
+    }
+  };
+  if (boxLight > 0.05) {
+    const red = [190,22,45], velvet = [125,10,35];
+    face([-1,-0.75,0.8], [2,0,0], [0,0.75,0], red, 0.8);
+    face([-1,-0.75,-0.8], [2,0,0], [0,0.75,0], red, 0.4);
+    face([1,-0.75,-0.8], [0,0,1.6], [0,0.75,0], red, 0.55);
+    face([-1,-0.75,-0.8], [0,0,1.6], [0,0.75,0], red, 0.55);
+    face([-0.93,-0.12,-0.73], [1.86,0,0], [0,0,1.46], velvet, 0.75);
+    // крышка на петлях сзади
+    const hinge = p => {
+      const y = p[1], z = p[2] + 0.8;
+      return [p[0], y*Math.cos(lid) + z*Math.sin(lid), z*Math.cos(lid) - y*Math.sin(lid) - 0.8];
+    };
+    face([-1,0.42,-0.8], [2,0,0], [0,0,1.6], red, 1, hinge);
+    face([-1,0,0.8], [2,0,0], [0,0.42,0], red, 0.75, hinge);
+    face([1,0,-0.8], [0,0,1.6], [0,0.42,0], red, 0.55, hinge);
+    face([-1,0,-0.8], [0,0,1.6], [0,0.42,0], red, 0.55, hinge);
+    face([-0.9,0.36,-0.7], [1.8,0,0], [0,0,1.4], velvet, 0.55, hinge);
+  }
+  if (t > 5.5) { // только когда крышка уже открыта
+    const spin = Math.max(0, t - 5.5)*0.75, c0 = Math.cos(spin), s0 = Math.sin(spin);
+    const ring = (x, y, z, color, k, sym) =>
+      point((x*c0 + z*s0)*ringSize, ringY + y*ringSize, (z*c0 - x*s0)*ringSize, color, k, sym);
+    const blend = (a, b, m) => a.map((v, i) => v + (b[i] - v)*Math.max(0, Math.min(1, m)));
+    const light = (x, y, z) => { // свет по нормали с учётом поворота кольца
+      const X = x*c0 + z*s0, Z = z*c0 - x*s0, len = Math.hypot(X, y, Z) || 1;
+      return Math.max(0, (-0.45*X + 0.55*y + 0.7*Z)/len);
+    };
+    for (let i = 0; i < 340; i++) for (let j = 0; j < 30; j++) { // металл с бликами
+      const a = i/340*Math.PI*2, b = j/30*Math.PI*2, r = 0.56 + 0.095*Math.cos(b);
+      const l = light(Math.cos(b)*Math.cos(a), Math.cos(b)*Math.sin(a), Math.sin(b));
+      const shine = l**8 + 0.5*Math.max(0, Math.sin(a*2 - t*2.2))**14;
+      const color = blend(blend([25,60,150], [110,180,250], l*1.3), [255,255,255], shine);
+      ring(r*Math.cos(a), r*Math.sin(a), 0.095*Math.sin(b), color, 1, shine > 0.6 ? '@' : l > 0.65 ? '%' : l > 0.35 ? '=' : ':');
+    }
+    const stone = (x, y, z, size, n) => { // маленький камушек
+      const on = Math.sin(t*5 + n*2.7) > 0.3;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++)
+        if (i*i + j*j <= 5) ring(x + i*size/2, y + j*size/2, z + 0.01, on ? [255,255,255] : [165,215,255], 1, i || j ? 'o' : '*');
+    };
+    for (let n = 0; n < 9; n++) for (const side of [-1, 1]) { // дорожка на плечах
+      const a = Math.PI/2 + side*(0.48 + n*0.17);
+      for (const z of [-0.1, 0.1]) stone(0.57*Math.cos(a), 0.57*Math.sin(a), z, 0.035, n + side);
+    }
+    for (let n = 0; n < 18; n++) { // ореол вокруг главного камня
+      const a = n/18*Math.PI*2;
+      stone(0.44*Math.cos(a), 0.86, 0.44*Math.sin(a), 0.04, n);
+    }
+    // большой камень с гранями
+    const tint = [[255,255,255], [140,220,255], [190,175,255], [110,190,255]];
+    const corner = (r, y, k) => [r*Math.cos(k*Math.PI/8), y, r*Math.sin(k*Math.PI/8)];
+    let n = 0;
+    const tri = (p, q, r) => {
+      n++;
+      const mid = [0, 1, 2].map(i => (p[i] + q[i] + r[i])/3);
+      const l = light(mid[0], (mid[1] - 0.86)*2.5, mid[2]);
+      const flash = Math.max(0, Math.sin(t*4 + n*1.9))**10;
+      const color = blend(tint[n % 4], [255,255,255], flash);
+      for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12 - i; j++) {
+        const u = i/12, v = j/12, w = 1 - u - v;
+        const x = [0, 1, 2].map(m => p[m]*w + q[m]*u + r[m]*v);
+        const edge = i === 0 || j === 0 || i + j === 12;
+        ring(x[0], x[1], x[2], edge ? [235,250,255] : color, edge ? 1 : 0.45 + 0.5*l + flash,
+             edge ? '+' : flash > 0.4 ? '@' : '#%&*'[n % 4]);
+      }
+    };
+    for (let k = 0; k < 16; k += 2) {
+      const t0 = corner(0.2, 1.08, k), t1 = corner(0.2, 1.08, k + 2), g0 = corner(0.37, 0.9, k + 1);
+      const g1 = corner(0.37, 0.9, k - 1), culet = [0, 0.6, 0];
+      tri([0, 1.08, 0], t0, t1); tri(t0, g0, t1); tri(t0, g1, g0);
+      tri(g1, culet, g0);
+    }
+  }
+
+  // блёстки и звёзды
+  const put = (col, row, depth, rgb, sym) => cells.set(row*1000 + col, { col, row, depth, rgb, ch: sym });
+  for (let n = 0; n < 70; n++) {
+    const k = Math.round(200*fade*Math.max(0, Math.sin(t*3 + n*7))**3);
+    if (k > 30) put(Math.floor(noise(n)*COLS), Math.floor(noise(n + 99)*rows), -9, `${k},${k},${k + 40}`, '.');
+  }
+  if (rise > 0.5) for (let n = 0; n < 5; n++) {
+    const phase = (t*0.9 + n*0.37) % 1, a = n*2.4 + Math.floor(t*0.9 + n*0.37);
+    if (phase > 0.5) continue;
+    const [col, row] = project(Math.cos(a)*0.65, ringY + 0.3 + Math.sin(a)*0.7, 0.3);
+    const rgb = `${Math.round(255*fade)},${Math.round(255*fade)},${Math.round(255*fade)}`;
+    [[0,0,'*'],[1,0,'-'],[-1,0,'-'],[0,1,'|'],[0,-1,'|']].forEach(([i, j, c]) => put(col + i, row + j, 9, rgb, c));
+  }
+  g.font = `bold ${ch}px ui-monospace, Menlo, monospace`;
+  g.textBaseline = 'top';
+  for (const p of cells.values()) {
+    g.fillStyle = `rgb(${p.rgb})`;
+    g.fillText(p.ch, p.col*cw, p.row*ch);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
