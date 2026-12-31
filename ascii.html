@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Цветок из символов</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 0 3px #e56a9a66)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+window.Telegram?.WebApp.ready(); window.Telegram?.WebApp.expand();
+const c = document.getElementById('c'), g = c.getContext('2d');
+const COLS = 92;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+const start = performance.now();
+
+function draw(now) {
+  const t = ((now - start)/1000 * 0.4) % 16;
+  const dpr = Math.min(devicePixelRatio, 2);
+  c.width = c.clientWidth*dpr; c.height = c.clientHeight*dpr;
+  const cw = c.width/COLS, ch = cw*1.35, rows = Math.ceil(c.height/ch);
+  const open = smooth(3, 8, t);
+  const fade = 1 - smooth(13.8, 15.8, t);
+  const size = smooth(0.2, 3, t)*(0.55 + 0.45*open)*fade;
+  const tilt = 0.2 + 0.72*open;
+  const scale = COLS*0.4, cy = Math.round(rows*0.48);
+  const cells = new Map();
+  const put = (col, row, depth, rgb, ch) => {
+    const key = row*1000 + col, old = cells.get(key);
+    if (!old || depth > old.depth) cells.set(key, { col, row, depth, rgb, ch });
+  };
+  const point = (x, h, z, rgb, sym) => {
+    const y = h*Math.cos(tilt) - z*Math.sin(tilt), depth = h*Math.sin(tilt) + z*Math.cos(tilt);
+    put(Math.round(COLS/2 + x*size*scale), Math.round(cy - y*size*scale*cw/ch), depth, rgb, sym);
+  };
+
+  // только роза: лепестки по спирали, от сердцевины наружу
+  for (let k = 0; k < 24; k++) {
+    const q = k/23, base = k*2.39996 + t*0.12;
+    const rad = 0.07 + 1.0*q**1.1, tall = 0.62 - 0.2*q;
+    const wide = 1.15 - 0.25*q;
+    for (let i = 0; i <= 26; i++) for (let j = -18; j <= 18; j++) {
+      const u = i/26, v = j/18;
+      const a = base + v*wide*(1.25 - 0.25*open);
+      const bud = 0.55*(0.35 + 0.65*q)*Math.sin(u*2.2);
+      const bloom = rad*(0.25 + 0.75*Math.sin(u*1.5)) + 0.16*q*u**5;
+      const r = bud + (bloom - bud)*open;
+      const h = tall*u*(1 - 0.3*v*v) + 0.3*(1 - q) - 0.12*q*u**6*open - 0.3;
+      const edge = i >= 24 - (Math.abs(j) > 13 ? 3 : 0);
+      const l = 0.15 + 0.85*u**1.5;
+      const rgb = edge ? '255,190,205'
+        : `${Math.round(95 + 150*l)},${Math.round(5 + 35*l)},${Math.round(35 + 65*l)}`;
+      point(r*Math.cos(a), h, r*Math.sin(a), rgb, edge ? '@' : u < 0.4 ? ':' : u < 0.7 ? '*' : '#');
+    }
+  }
+  g.font = `bold ${ch}px ui-monospace, Menlo, monospace`;
+  g.textBaseline = 'top';
+  for (const p of cells.values()) {
+    g.fillStyle = `rgb(${p.rgb})`;
+    g.fillText(p.ch, p.col*cw, p.row*ch);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

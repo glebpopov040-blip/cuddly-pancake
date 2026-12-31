@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Медуза</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%;filter:drop-shadow(0 0 4px #6a7aff66)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+window.Telegram?.WebApp.ready(); window.Telegram?.WebApp.expand();
+const c = document.getElementById('c'), g = c.getContext('2d');
+const COLS = 90;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+const start = performance.now();
+
+function draw(now) {
+  const t = ((now - start)/1000 * 0.4) % 16;
+  const dpr = Math.min(devicePixelRatio, 2);
+  c.width = c.clientWidth*dpr; c.height = c.clientHeight*dpr;
+  const cw = c.width/COLS, ch = cw*1.35, rows = Math.ceil(c.height/ch);
+  const cells = new Map();
+  const put = (col, row, depth, rgb, sym) => {
+    const key = row*1000 + col, old = cells.get(key);
+    if (!old || depth > old.depth) cells.set(key, { col, row, depth, rgb, ch: sym });
+  };
+  const noise = n => { const x = Math.sin(n*127.1)*43758.5453; return x - Math.floor(x); };
+  // палитры: купол, щупальца-ленты
+  const PAL = [[[40,90,255],[150,120,255]], [[40,210,220],[255,70,170]], [[235,60,160],[60,230,210]],
+               [[50,210,100],[255,150,40]], [[150,80,255],[255,215,80]], [[240,55,70],[255,200,215]]];
+  const pos = Math.min(PAL.length - 1.001, t/2.4), idx = Math.floor(pos), f = smooth(0.6, 1, pos - idx);
+  const colour = (part, k) => PAL[idx][part].map((x, i) =>
+    Math.round(Math.min(255, (x + (PAL[Math.min(idx+1, 5)][part][i] - x)*f)*k))).join(',');
+  const appear = smooth(0, 1.5, t), alive = 1 - smooth(13.6, 14.2, t);
+  const beat = Math.sin(t*3.2), sq = 1 + 0.1*beat;
+  const S = Math.min(COLS*0.3, rows*ch/cw*0.19)*(0.6 + 0.4*appear);
+  const mx = COLS/2 + Math.sin(t*0.8)*4, my = rows*0.27 - beat*1.5;
+  const point = (x, y, z, rgb, sym) =>
+    put(Math.round(mx + x*S), Math.round(my + (y + z*0.25)*S*cw/ch), z, rgb, sym);
+  if (alive > 0) {
+    for (let i = 0; i <= 46; i++) for (let j = 0; j < 130; j++) { // купол
+      const u = i/46, a = j/130*Math.PI*2 + t*0.35;
+      const r = Math.sin(u*1.75)*sq*(1 + (u > 0.85 ? 0.06*Math.sin(a*16) : 0));
+      const stripe = Math.cos((a)*8) > 0.6, rim = u > 0.94;
+      const k = (0.35 + 0.65*(Math.sin(a) + 1)/2)*alive*appear*(stripe || rim ? 1.5 : 0.75);
+      point(r*Math.cos(a), -Math.cos(u*1.75)*1.05/sq, r*Math.sin(a), colour(0, k), rim ? '@' : stripe ? '|' : ':*+'[(i + j) % 3]);
+    }
+    const reach = smooth(0.8, 4, t);
+    for (let n = 0; n < 4; n++) for (let i = 0; i < 90*reach; i++) { // широкие ленты
+      const u = i/90, a = n*Math.PI/2 + t*0.35;
+      const w = 0.17*Math.sin(Math.PI*(0.08 + u*0.9))*(1 + 0.4*Math.sin(u*22 - t*5 + n));
+      const x = Math.cos(a)*0.28*(1 - u*0.6) + Math.sin(u*6 - t*3 + n*2)*0.14*u;
+      for (let d = -4; d <= 4; d++)
+        point(x + d/4*w, 0.05 + u*2.1, 1.2 + n*0.01, colour(1, (1.25 - u*0.6 - Math.abs(d)*0.06)*alive), Math.abs(d) === 4 ? '}' : '%#=;'[n]);
+    }
+    for (let n = 0; n < 18; n++) for (let i = 0; i < 110*reach; i++) { // тонкие щупальца
+      const u = i/110, a = n/18*Math.PI*2 + t*0.35;
+      const r = 0.97*sq*(1 - 0.35*u);
+      const wave = Math.sin(u*8 - t*3.2 + n*1.7)*0.16*u;
+      point(Math.cos(a)*r + wave, 0.1 + u*(2.3 + noise(n)), Math.sin(a)*r*0.5 - 1,
+            colour(0, (1 - u*0.65)*alive), u > 0.9 ? '.' : '|');
+    }
+  }
+  // далёкие маленькие медузы
+  [[0.1,0.2,5],[0.9,0.33,4],[0.14,0.62,3],[0.87,0.7,5]].forEach(([px, py, r], n) => {
+    const cx = Math.round(px*COLS), cy = Math.round(((py*rows - t*1.5) + rows) % rows), l = 'rgb';
+    for (let i = -r; i <= r; i++) {
+      const y = Math.round(r*0.6*(1 - Math.sqrt(1 - (i/(r + 0.5))**2)));
+      put(cx + i, cy - r + y*2, -20, '75,70,150', '^');
+      if (i % 2 === 0) for (let j = 1; j < r + 3; j++)
+        put(cx + i + Math.round(Math.sin(j*0.8 - t*4 + n)*0.7), cy - r + y*2 + j, -21, '50,48,105', '¦');
+    }
+  });
+  for (let n = 0; n < 90; n++) // планктон
+    put(Math.floor(noise(n + 1)*COLS), Math.floor((noise(n + 200)*rows - t*2 + rows*4) % rows), -30,
+        noise(n) < 0.5 ? '90,110,170' : '150,150,180', '.');
+  const boom = (t - 13.7)/2.2; // финальные искры
+  if (boom > 0) for (let n = 0; n < 420; n++) {
+    const a = noise(n)*Math.PI*2, v = 0.3 + noise(n + 500)*1.6, d = 1 - (1 - boom)**3;
+    if (noise(n + 900) > boom)
+      point(Math.cos(a)*v*d*1.7, Math.sin(a)*v*d*2 + boom*boom*0.5 + 0.3, 3,
+            colour(n % 2, 1.4 - boom), n % 5 ? '.' : '*');
+  }
+  g.font = `bold ${ch}px ui-monospace, Menlo, monospace`;
+  g.textBaseline = 'top';
+  for (const p of cells.values()) {
+    g.fillStyle = `rgb(${p.rgb})`;
+    g.fillText(p.ch, p.col*cw, p.row*ch);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

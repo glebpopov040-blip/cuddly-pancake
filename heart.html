@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Сердце из роз</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:68%;touch-action:none}
+pre{margin:0;height:32%;overflow:hidden;color:#bbb;font:9px/1.35 ui-monospace,Menlo,monospace;padding:0 12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><pre id="code"></pre>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+
+function buildScene() {
+  const data = [], TAU = Math.PI * 2, GOLD = 2.399963;
+  const R = Math.random;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * Math.min(1, Math.max(0, t)));
+  const add = (a, b, k = 1) => [a[0]+b[0]*k, a[1]+b[1]*k, a[2]+b[2]*k];
+  const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const put = (p, c, order) => {
+    const s = 0.9 + R() * 0.2;
+    data.push(...p, c[0]*s/255, c[1]*s/255, c[2]*s/255, order, R());
+  };
+  // локальные координаты цветка: радиус, угол, высота вдоль оси n
+  const frame = (o, n) => {
+    const t = norm(cross(n, Math.abs(n[1]) > 0.95 ? [1,0,0] : [0,1,0]));
+    const b = cross(n, t);
+    return (r, a, h) => add(add(add(o, t, r*Math.cos(a)), b, r*Math.sin(a)), n, h);
+  };
+
+  function lily(o, n, order) {
+    const at = frame(o, n), spin = R() * TAU;
+    for (let k = 0; k < 6; k++) {
+      const base = spin + k * TAU / 6, len = k % 2 ? 0.40 : 0.46;
+      const wid = k % 2 ? 0.14 : 0.10;
+      for (let i = 0; i < 850; i++) {
+        const u = Math.sqrt(R()), v = R() * 2 - 1;
+        const w = wid * Math.sin(Math.PI * Math.pow(u, 0.8)) * v;
+        const r = u * len, h = 0.22*Math.sin(u*2.2) - 0.12*u**4 + 0.04*v*v;
+        let c = mix([196,30,92], [236,130,165], Math.abs(v)*1.5);
+        c = mix(c, [255,238,240], (Math.abs(v) - 0.55) * 3);
+        if (u < 0.2) c = mix([170,190,90], c, u * 5);
+        if (R() < 0.05 && u < 0.65 && Math.abs(v) < 0.6) c = [110,10,50];
+        put(at(Math.hypot(r, w), base + Math.atan2(w, r), h), c, order);
+      }
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = spin + k * TAU / 6 + 0.5;
+      for (let i = 0; i < 60; i++) {
+        const u = i / 60;
+        put(at(0.17*u*u, a, 0.34*u), [200,215,140], order);
+        put(at(0.17 + R()*0.02, a + R()*0.12, 0.34 + R()*0.03), [120,50,20], order);
+      }
+    }
+  }
+
+  function rose(o, n, order, color) {
+    const at = frame(o, n);
+    for (let k = 0; k < 22; k++) {
+      const q = k / 21, base = k * GOLD;
+      const tone = 0.82 + R()*0.22; // каждый лепесток чуть своего оттенка
+      for (let i = 0; i < 150; i++) {
+        const u = R(), v = R() * 2 - 1;
+        const r = 0.025 + q*0.19*(0.5 + 0.5*u);
+        const h = 0.17*(1 - q*0.7)*u - 0.03*v*v + 0.05;
+        const c = mix(mix(color, [90,20,40], 0.55*(1 - u)), [255,235,230], (u - 0.8)*2.5);
+        put(at(r, base + v*(1.1 - 0.4*q)*Math.sqrt(1 - (u*0.5)**2), h), c.map(x => x*tone*(1 - 0.18*Math.abs(v))), order);
+      }
+    }
+  }
+
+  // сердце из роз, слегка повёрнутое к зрителю
+  const up = [0, 0.85, -0.52], front = [0, 0.52, 0.85];
+  const red = [[190,25,60], [215,60,100], [232,140,165], [240,225,218]];
+  const at = (x, y, d) => add(add([x, 0.2, 0], up, y), front, d);
+  let k = 0;
+  for (const [size, count] of [[1, 28], [0.7, 19], [0.4, 10]]) {
+    for (let i = 0; i < count; i++, k++) {
+      const t = i / count * TAU;
+      const x = 16 * Math.sin(t)**3;
+      const y = 13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t) + 2.5;
+      const n = norm(add(front, [x/40, 0, 0]));
+      const color = size > 0.9 ? red[0] : red[(k % 3) + 1];
+      rose(at(x*size*0.068, y*size*0.068, (1 - size)*0.35), n, 0.1 + (y + 15)/34*0.7, color);
+    }
+  }
+  const target = at(0, 0.05, 0.3);
+  rose(target, front, 0.8, [200,35,75]);
+  // синяя бабочка: m.x = 2 помечает её для шейдера
+  for (let i = 0; i < 2600; i++) {
+    const side = i % 2 ? 1 : -1, up = R() < 0.62;
+    const rr = Math.sqrt(R()), a = R()*TAU;
+    const x = (up ? 0.13 : 0.085) + rr*Math.cos(a)*(up ? 0.13 : 0.08);
+    const z = (up ? -0.06 : 0.08) + rr*Math.sin(a)*(up ? 0.085 : 0.075) - (up ? rr*Math.cos(a)*0.05 : 0);
+    let c = mix([90,215,255], [20,70,235], rr);
+    if (rr > 0.86) c = R() < 0.12 ? [230,245,255] : [10,15,70];
+    put([side*x, 0, z], c, 2);
+  }
+  for (let i = 0; i < 200; i++) put([R()*0.02 - 0.01, 0.005, R()*0.24 - 0.12], [35,35,60], 2);
+  for (let i = 0; i < 120; i++) { // усики
+    const u = (i % 60) / 60, side = i < 60 ? 1 : -1;
+    put([side*(0.01 + 0.07*u), 0.01 + 0.05*u, -0.12 - 0.11*u], u > 0.9 ? [150,190,255] : [60,60,95], 2);
+  }
+  // второй слой роз закрывает просветы
+  const fill = [[240,228,220], [228,140,165], [236,190,198], [214,100,135]];
+  for (let k = 0; k < 46; k++) {
+    const y = 1 - (k + 0.5)/46 * 0.88, a = k * GOLD + 1.3, s = Math.sqrt(1 - y*y);
+    const n = [s*Math.cos(a), y, s*Math.sin(a)];
+    rose(place(n, 0.72 + R()*0.06), n, 0.35 + R()*0.3, fill[k % 4]);
+  }
+  return { points: new Float32Array(data), target };
+}
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: false });
+const VS = `
+attribute vec3 p, col; attribute vec2 m;
+uniform vec3 target; uniform float time, yaw, zoom, aspect, height;
+varying vec3 vc;
+float landing(float t){ return smoothstep(5.6, 8.3, t) * (1. - smoothstep(12.3, 13.8, t)); }
+vec3 path(float t){
+  float a = (t - 6.6)*1.15;
+  vec3 orbit = vec3(1.12*sin(a) + .07*sin(3.7*t),
+                    1.2 + .17*sin(2.1*t) + .08*sin(5.3*t),
+                    1.12*cos(a) + .06*cos(4.3*t));
+  float l = landing(t);
+  vec3 perch = target + vec3(.09, .15, .14);
+  vec3 pos = mix(orbit, perch, l);
+  pos.y += .28*sin(3.14159*l); // заход на посадку сверху
+  return pos;
+}
+void main(){
+  float fly = step(1.5, m.x), ord = mix(m.x, .3, fly);
+  float born = clamp((time - .2 - ord*2.6 - m.y*.3) / .8, 0., 1.);
+  float gone = clamp((time - 13.6 - (1.-ord)*1.2 - m.y*.4) / .8, 0., 1.);
+  float away = max(pow(1.-born, 3.), gone*gone);
+  float a = m.y*40. + time;
+  vec3 q = p + away*vec3(cos(a)*(1.+m.y*2.), sin(a*1.7)*2., sin(a));
+  if (fly > .5) {
+    float w = .3926991; // полный цикл за 16 с
+    float phase = time*w*72. - .5*step(0., p.z); // задние крылья чуть отстают
+    float glide = smoothstep(.6, .95, sin(time*w*5. + 1.));
+    float sit = smoothstep(.8, 1., landing(time));
+    float flap = mix(.3 + .95*sin(phase + .45*sin(phase)), .28, glide*(1. - sit));
+    float rest = .12 + 1.05*pow(.5 + .5*sin(time*2.6), 3.); // сидя медленно складывает крылья
+    flap = mix(flap, rest, sit);
+    vec3 b = vec3(p.x*cos(flap), p.y + abs(p.x)*sin(flap), p.z) * .8;
+    vec3 fw = normalize((path(time+.1) - path(time-.1)) * vec3(1., .5, 1.) + vec3(.0001));
+    fw = normalize(mix(fw, normalize(vec3(-.35, .66, -.66)), sit));
+    vec3 rt = normalize(cross(fw, vec3(0.,1.,0.)));
+    vec3 ahead = path(time+.5) - path(time+.3);
+    float bank = clamp(dot(ahead, rt)*2.5, -.5, .5) * (1. - sit);
+    vec3 up = cross(rt, fw);
+    up = normalize(mix(up, vec3(0., .72, .7), sit));
+    rt = normalize(cross(fw, up));
+    up = cross(rt, fw);
+    vec3 r2 = rt*cos(bank) - up*sin(bank), u2 = up*cos(bank) + rt*sin(bank);
+    vec3 pos = path(time);
+    pos.y -= .055*cos(phase)*(1. - glide)*(1. - sit);
+    q += r2*b.x + u2*b.y - fw*b.z + pos - p;
+  }
+  q -= target*zoom;
+  float c = cos(yaw), s = sin(yaw);
+  q = vec3(c*q.x + s*q.z, q.y, c*q.z - s*q.x);
+  float cp = cos(.55), sp = sin(.55);
+  q = vec3(q.x, q.y*cp - q.z*sp, q.y*sp + q.z*cp);
+  float dist = mix(6., 2.1, zoom);
+  float f = min(6.*aspect/1.3, 6./1.7);
+  float w = dist - q.z;
+  gl_Position = vec4(q.x*f/aspect, q.y*f, -q.z/8.*w, w);
+  gl_PointSize = max(1., .024*f*height*.5/w);
+  vc = col * .76 * (1. - away*.6) * clamp(1. + q.z*.18, .55, 1.15) * step(away, .995);
+}`;
+const FS = `
+precision mediump float; varying vec3 vc;
+void main(){ if (vc.r + vc.g + vc.b < .02) discard; gl_FragColor = vec4(vc, 1.); }`;
+
+const prog = gl.createProgram();
+for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh);
+}
+gl.linkProgram(prog); gl.useProgram(prog);
+
+const scene = buildScene();
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, scene.points, gl.STATIC_DRAW);
+[['p', 3, 0], ['col', 3, 12], ['m', 2, 24]].forEach(([name, size, off]) => {
+  const loc = gl.getAttribLocation(prog, name);
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 32, off);
+});
+const U = n => gl.getUniformLocation(prog, n);
+gl.uniform3fv(U('target'), scene.target);
+gl.enable(gl.DEPTH_TEST);
+
+let drag = 0, lastX = null;
+canvas.onpointerdown = e => { lastX = e.clientX; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = e => { if (lastX !== null) { drag += (e.clientX - lastX) * 0.01; lastX = e.clientX; } };
+canvas.onpointerup = canvas.onpointercancel = () => lastX = null;
+
+const pre = document.getElementById('code');
+const lines = buildScene.toString().split('\n');
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
+const start = performance.now();
+let shown = -1;
+
+function draw(now) {
+  const SPEED = 0.4; // меньше = медленнее
+  const t = ((now - start) / 1000 * SPEED) % 16;
+  const dpr = Math.min(devicePixelRatio, 2);
+  const w = Math.round(canvas.clientWidth*dpr), h = Math.round(canvas.clientHeight*dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniform1f(U('time'), t);
+  gl.uniform1f(U('yaw'), 0.7*Math.sin(t*Math.PI/4) + drag);
+  gl.uniform1f(U('zoom'), smooth(6, 8.5, t) - smooth(10.5, 13, t));
+  gl.uniform1f(U('aspect'), w/h);
+  gl.uniform1f(U('height'), h);
+  gl.drawArrays(gl.POINTS, 0, scene.points.length / 8);
+  const line = Math.floor((now - start) / 300) % lines.length;
+  if (line !== shown) { shown = line; pre.textContent = lines.concat(lines).slice(line, line + 30).join('\n'); }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
