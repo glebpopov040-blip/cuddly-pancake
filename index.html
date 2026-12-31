@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="background:#000">
+<script>
+// открывает нужную анимацию по параметру startapp
+const id = new URLSearchParams(location.search).get('tgWebAppStartParam') || 'bouquet';
+const page = /^[a-z0-9_-]+$/i.test(id) && id !== 'index' ? id : 'bouquet';
+location.replace(page + '.html' + location.search + location.hash);
+</script>
